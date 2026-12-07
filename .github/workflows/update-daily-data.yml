@@ -1,0 +1,57 @@
+name: Refresh Pool Ledger and publish Pages
+on:
+  schedule:
+    - cron: '35 12 * * *'
+  workflow_dispatch:
+concurrency:
+  group: pool-ledger-pages
+  cancel-in-progress: false
+permissions: {}
+jobs:
+  refresh:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Refresh live data
+        env:
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+          COINGECKO_API_PLAN: ${{ vars.COINGECKO_API_PLAN || 'demo' }}
+        run: python ledger.py --refresh
+      - name: Verify then commit live outputs
+        run: |
+          python -m unittest -v
+          git diff --exit-code -- snapshot.json
+          git add -- snapshot-live.json index.html
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Refresh rolling Solana USDC window'
+            git push
+          fi
+      - name: Stage public report and existing media
+        run: |
+          mkdir -p "$RUNNER_TEMP/pages"
+          cp index.html demo.mp4 usd.png sol.png "$RUNNER_TEMP/pages/"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/pages
+  deploy:
+    needs: refresh
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

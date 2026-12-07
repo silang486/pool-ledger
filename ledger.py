@@ -20,6 +20,22 @@ DAY = 24 * HOUR
 HISTORY_DAYS = 29
 
 
+ARCHIVE = ROOT / "snapshot.json"
+LIVE = ROOT / "snapshot-live.json"
+STABLE_MINTS = {USDC, "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+                "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH", "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo"}
+# The submission snapshot predates storage of mint IDs. Identify its three pairs by pool address.
+ARCHIVED_STABLE_POOLS = {"23XoPQqGw9WMsLoqTu8HMzJLD6RnXsufbKyWPLJywsCT",
+                         "EXMcKF76kmBUH8xZ5fi1jv3ezh3eVQCeL4rQbpjCRxvF",
+                         "8sjV1AqBFvFuADBCQHhotaRq5DFFYSjjg1jMyVWMqXvZ"}
+
+
+def stable_only(pool):
+    if "mints" in pool:
+        return len(pool["mints"]) == 2 and all(m in STABLE_MINTS for m in pool["mints"])
+    return pool["address"] in ARCHIVED_STABLE_POOLS
+
+
 def iso(epoch):
     return datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
@@ -35,10 +51,12 @@ def fetch(url, params, headers=None):
 
 
 def collect():
-    key = os.getenv("COINGECKO_DEMO_API_KEY")
-    prices = fetch("https://api.coingecko.com/api/v3/coins/solana/market_chart",
+    key = os.getenv("COINGECKO_API_KEY") or os.getenv("COINGECKO_DEMO_API_KEY")
+    pro = os.getenv("COINGECKO_API_PLAN", "demo").lower() == "pro" and bool(key)
+    host = "pro-api" if pro else "api"
+    prices = fetch(f"https://{host}.coingecko.com/api/v3/coins/solana/market_chart",
                    {"vs_currency": "usd", "days": HISTORY_DAYS + 2},
-                   {"x-cg-demo-api-key": key} if key else {})["prices"]
+                   {("x-cg-pro-api-key" if pro else "x-cg-demo-api-key"): key} if key else {})["prices"]
     latest = int(min(time.time(), prices[-1][0] / 1000))
     end = latest - (latest - 12 * HOUR) % DAY
     pool_url = f"{GECKO}/tokens/{USDC}/pools"
@@ -58,11 +76,25 @@ def collect():
                          {"aggregate": 1, "limit": HISTORY_DAYS * 24 + 2, "before_timestamp": end, "currency": "usd",
                           "include_empty_intervals": "true"})["data"]["attributes"]["ohlcv_list"]
         result.append({"name": attrs["name"], "address": addr, "dex": rel["dex"]["data"]["id"],
+                       "mints": [rel[k]["data"]["id"].removeprefix("solana_") for k in ("base_token", "quote_token")],
                        "created": attrs.get("pool_created_at"), "bars": bars})
     if not result:
         raise ValueError("Pool discovery was empty")
     return {"end": end, "days": HISTORY_DAYS, "retrieved": iso(time.time()), "prices": prices, "pools": result,
             "discovery": pool_url + "?page=1&sort=h24_volume_usd_desc"}
+
+
+def sensitivity(daily_rows, days):
+    checks = []
+    for day in range(1, days):
+        eligible = [p for p in daily_rows if None not in p["USD"][day-1:day+1]]
+        check = {"count": len(eligible)}
+        for unit in ("USD", "SOL"):
+            changes = [p[unit][day]-p[unit][day-1] for p in eligible]
+            net = math.fsum(changes)
+            check[unit] = {"net":net,"reversal":any(net * (net-x) < 0 for x in changes)}
+        checks.append(check)
+    return checks
 
 
 def analyse(snapshot):
@@ -93,7 +125,7 @@ def analyse(snapshot):
         counts = Counter(b[0] for b in bars)
         born = datetime.fromisoformat(pool["created"].replace("Z","+00:00")).timestamp() if pool.get("created") else math.inf
         row = {k: pool[k] for k in ("name","address","dex")}
-        row.update(USD=[], SOL=[])
+        row.update(USD=[], SOL=[], stable=stable_only(pool))
         for day_start in range(start, end, DAY):
             hours = range(day_start, day_start + DAY, HOUR)
             valid = born <= day_start and all(counts[t] == 1 and math.isfinite(volumes[t]) and volumes[t] >= 0 for t in hours)
@@ -107,33 +139,46 @@ def analyse(snapshot):
             rows.append(row)
     if not rows:
         raise ValueError("No pools qualify for the matched sample")
-    checks = []
-    for day in range(1, days):
-        eligible = [p for p in daily_rows if None not in p["USD"][day-1:day+1]]
-        check = {"count": len(eligible)}
-        for unit in ("USD", "SOL"):
-            changes = [p[unit][day]-p[unit][day-1] for p in eligible]
-            net = math.fsum(changes)
-            check[unit] = {"net":net,"reversal":any(net * (net-x) < 0 for x in changes)}
-        checks.append(check)
-    return {"start":iso(start), "end":iso(end), "retrieved":snapshot["retrieved"], "checks":checks,
+    return {"start":iso(start), "end":iso(end), "retrieved":snapshot["retrieved"], "checks":sensitivity(daily_rows, days),
+            "nonstableChecks":sensitivity([p for p in daily_rows if not p["stable"]], days),
             "dates":[iso(start+n*DAY) for n in range(1,days+1)],
             "rows":rows,"excluded":excluded,"scanned":len(seen)}
 
 
+def render(snapshot, archive):
+    pinned = analyse(archive)
+    if pinned["end"] != "2026-12-07 12:00 UTC":
+        raise ValueError("Unexpected benchmark archive end")
+    live = None if snapshot == archive else analyse(snapshot)
+    data = json.dumps({"archive": pinned, "live": live}, separators=(",", ":")).replace("<", "\\u003c")
+    template = (ROOT / "template.html").read_text(encoding="utf-8")
+    return template.replace("/*APP*/", (ROOT / "app.js").read_text(encoding="utf-8")).replace("/*REPORT*/null", data)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--refresh",action="store_true",help="retrieve a fresh public snapshot")
-    parser.add_argument("--snapshot",type=Path,default=ROOT/"snapshot.json")
-    parser.add_argument("--output",type=Path,default=ROOT/"index.html")
-    args=parser.parse_args()
-    snapshot=collect() if args.refresh else json.loads(args.snapshot.read_text(encoding="utf-8"))
-    report=analyse(snapshot)
-    page=(ROOT/"template.html").read_text(encoding="utf-8").replace("/*REPORT*/null",json.dumps(report).replace("<","\\u003c"))
-    args.output.write_text(page,encoding="utf-8")
+    parser.add_argument("--refresh", action="store_true", help="refresh only the live snapshot")
+    parser.add_argument("--snapshot", type=Path, help="live JSON input or refresh destination")
+    parser.add_argument("--output", type=Path, default=ROOT / "index.html")
+    args = parser.parse_args()
+    path = args.snapshot or LIVE
+    if args.output.resolve() in {ARCHIVE.resolve(), path.resolve()} or (args.refresh and path.resolve() == ARCHIVE.resolve()):
+        parser.error("Snapshot and output paths must be distinct; the archive is read-only")
+    archive = json.loads(ARCHIVE.read_bytes())
     if args.refresh:
-        args.snapshot.write_text(json.dumps(snapshot,separators=(",",":")),encoding="utf-8")
-    print(f"{len(report['rows'])}/{report['scanned']} pools, through {report['end']}")
+        snapshot = collect()
+        prior = json.loads(path.read_bytes()) if path.exists() else archive
+        if snapshot["end"] < prior["end"]:
+            raise ValueError("Refusing to publish an older window")
+    elif args.snapshot or path.exists():
+        snapshot = json.loads(path.read_bytes())
+    else:
+        snapshot = archive
+    page = render(snapshot, archive)
+    if args.refresh:
+        path.write_text(json.dumps(snapshot, separators=(",", ":")), encoding="utf-8")
+    args.output.write_text(page, encoding="utf-8")
+    print(f"Built {args.output.name}, live through {iso(snapshot['end'])}, benchmark through {iso(archive['end'])}")
 
 
 if __name__ == "__main__":
