@@ -1,10 +1,28 @@
 # Pool Ledger
 
-When trading volume rises or falls in Solana USDC pools, did most venues move together, or did one address drive the headline? Pool Ledger compares consecutive 24-hour windows. Switch units or exclude one pool to see whether the direction or magnitude changes. Each row links to the pool by its Solana address.
+Volume can fall while most pools get busier. Pool Ledger lets a Solana market researcher check which addresses drove a daily move, whether one pool can reverse the headline, and whether the conclusion survives a change of unit.
 
-[Open the live report](https://silang486.github.io/pool-ledger/) · [Download the 23-second walkthrough](https://raw.githubusercontent.com/silang486/pool-ledger/main/demo.mp4)
+[Live report](https://silang486.github.io/pool-ledger/) · [November 26 case](https://silang486.github.io/pool-ledger/#day=2026-11-26&unit=USD) · [Video walkthrough](https://silang486.github.io/pool-ledger/demo.mp4)
 
-Open **index.html** in a browser. The included report uses the real data in **snapshot.json** and works offline. To reproduce the report or collect a newer snapshot with Python 3.10+:
+## One month, four reversals
+
+The December 7 snapshot contains 29 complete days for 17 Solana USDC pools, or 28 consecutive day-over-day comparisons. In four comparisons, dropping a single pool reversed the sign of aggregate USD volume change. This describes the selected addresses during this period.
+
+To test sensitivity to the age requirement, repeat each comparison with all discovered pools that have the two days of data it needs. Three of the four USD reversal days survive. On [November 23](https://silang486.github.io/pool-ledger/#day=2026-11-23&unit=USD), adding two newer addresses removes the reversal. Expand the cohort check on any day to compare the counts, totals and reversal status.
+
+On November 26, **11 of 17 pools increased** while their combined turnover fell **$64.76 million**. One USDG / USDC pool on Manifest fell **$78.35 million**. Remove that address and the other 16 pools show a **$13.59 million increase**. Click “Explore a reversal” to see the largest such case. November 10 provides a different check: the same cohort fell $1.23 million in dollar terms but rose by about 8,309 SOL equivalent.
+
+![Historical volume changes and the November 26 reversal](usd.png)
+
+## Use the report
+
+Select a bar to inspect a day. Diamonds mark days whose sign can be reversed by excluding one address. The timeline keeps the full matched cohort; the exclusion control changes the selected day's totals and table. “Link to this view” preserves the date, unit and excluded address. The CSV export contains all daily observations for all matched pools in both units.
+
+![The other sixteen pools after excluding the largest mover](sol.png)
+
+## Run it
+
+Open `index.html` directly to use the included snapshot offline. For Python 3.10+:
 
 ```sh
 python -m pip install -r requirements.txt
@@ -12,30 +30,20 @@ python ledger.py
 python ledger.py --refresh
 ```
 
-The first command after installation rebuilds from the bundled snapshot. The refresh command needs internet access and waits between public API calls. It exits with an error if the shared time window cannot be verified. The optional environment setting in `.env.example` is read from the shell.
+The default command reproduces the report from `snapshot.json`. Refresh retrieves a new first-page cohort and ends the history at the latest completed noon UTC for which a CoinGecko price is available. Public endpoints are rate-limited. The optional Demo API key is read from the shell, as shown in `.env.example`. An older two-day snapshot remains usable and produces one daily comparison.
 
 ## How CoinGecko API is used
 
-CoinGecko's SOL/USD market chart supplies observed prices for the last three days. Pool Ledger interpolates the midpoint price of each hour and divides that hour's USD turnover by it before summing the two windows. The comparison can therefore be expressed in SOL-equivalent units even for a pool whose tokens do not include SOL. This is a denomination comparison, not a count of SOL actually traded.
+CoinGecko’s SOL/USD market chart supplies the price observations. For each hourly pool bar, interpolate SOL/USD at the midpoint using the two surrounding prices; reject an unbracketed hour or a gap longer than two hours. Divide that hour’s USD volume by its interpolated price before summing. SOL equivalent describes purchasing-power units and can move in a different direction from USD turnover. It is not a count of SOL transferred.
 
 ## How Solana is used
 
-GeckoTerminal provides observed hourly swap turnover for individual Solana liquidity pools. Discovery is restricted to pools containing the official Solana USDC mint. The first page is requested in descending 24-hour USD volume order. We keep addresses distinct, including when two pools use the same token names. Token names come from the upstream service and do not verify the identity of an issuer.
+GeckoTerminal provides hourly swap turnover and creation times for individual Solana liquidity pools. Discover the first page of pools containing the canonical Solana USDC mint, requesting descending 24-hour USD volume. Use the pool address for identity and source links. Displayed token names come from upstream.
 
-## Coverage
+## Sample and interpretation
 
-The report uses 48 completed UTC hours and the same addresses in both windows. The latest boundary is floored to the hour of the most recent available SOL price or collection time, whichever is earlier. Pools created after the start, missing creation times and incomplete volume series are omitted. Missing observations are not filled locally. Source-supplied zero-volume bars are retained.
+Use one fixed cohort across the entire history: require a valid creation date before the first window and exactly one nonnegative, finite observation per address per hour. Keep zero-volume bars supplied by the API. Exclude pools with missing or duplicate hours. Three of the 20 discovered pools were too young for the published 29-day case study. Extending the cohort requirement from two days to 29 changes which addresses qualify.
 
-Selection by today's volume favors today's active pools. Totals describe this sample, not the entire Solana network. Multi-hop routes can produce turnover in multiple pools. The absolute-change share compares one address's change to the sum of all absolute changes; it is not a market share. Excluding a pool is a sensitivity check and does not establish causation.
+For each day, sum pool changes and then subtract each individual change in turn. A reversal requires opposite nonzero signs before and after subtraction. It is a sensitivity check, not a causal claim. Ranking at collection time favors recently active venues. Multi-hop swaps can count toward more than one pool. The report does not estimate turnover across the entire network or predict price movements.
 
-## Walkthrough
-
-![Matched pools in US dollars](usd.png)
-
-![Pool turnover expressed in SOL](sol.png)
-
-The USD view orders pools by their contribution to the observed change. Switch to SOL equivalent to account for the changing dollar price of SOL. In either view, exclude an address and compare the totals. Expand the table to reconcile the figures.
-
-Original project built during the December 2026 Long Tail hackathon window, with Codex assistance. The offline snapshot is included for reproducibility.
-
-Sources: [CoinGecko API](https://www.coingecko.com/en/api) and [GeckoTerminal](https://www.geckoterminal.com/solana/pools).
+Built during the December 2026 Long Tail hackathon window with Codex assistance. Data provided by [CoinGecko](https://www.coingecko.com/en/api) and [GeckoTerminal](https://www.geckoterminal.com/solana/pools).

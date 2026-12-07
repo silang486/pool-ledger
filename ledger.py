@@ -5,6 +5,7 @@ import json
 import math
 import os
 import time
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,6 +16,8 @@ ROOT = Path(__file__).resolve().parent
 USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 GECKO = "https://api.geckoterminal.com/api/v2/networks/solana"
 HOUR = 3600
+DAY = 24 * HOUR
+HISTORY_DAYS = 29
 
 
 def iso(epoch):
@@ -34,9 +37,10 @@ def fetch(url, params, headers=None):
 def collect():
     key = os.getenv("COINGECKO_DEMO_API_KEY")
     prices = fetch("https://api.coingecko.com/api/v3/coins/solana/market_chart",
-                   {"vs_currency": "usd", "days": 3},
+                   {"vs_currency": "usd", "days": HISTORY_DAYS + 2},
                    {"x-cg-demo-api-key": key} if key else {})["prices"]
-    end = int(min(time.time(), prices[-1][0] / 1000)) // HOUR * HOUR
+    latest = int(min(time.time(), prices[-1][0] / 1000))
+    end = latest - (latest - 12 * HOUR) % DAY
     pool_url = f"{GECKO}/tokens/{USDC}/pools"
     pools = fetch(pool_url, {"page": 1, "sort": "h24_volume_usd_desc"})["data"]
     result = []
@@ -51,19 +55,22 @@ def collect():
         if created and datetime.fromisoformat(created.replace("Z","+00:00")).timestamp() <= end - 48 * HOUR:
             time.sleep(5)
             bars = fetch(f"{GECKO}/pools/{addr}/ohlcv/hour",
-                         {"aggregate": 1, "limit": 50, "before_timestamp": end, "currency": "usd",
+                         {"aggregate": 1, "limit": HISTORY_DAYS * 24 + 2, "before_timestamp": end, "currency": "usd",
                           "include_empty_intervals": "true"})["data"]["attributes"]["ohlcv_list"]
         result.append({"name": attrs["name"], "address": addr, "dex": rel["dex"]["data"]["id"],
                        "created": attrs.get("pool_created_at"), "bars": bars})
     if not result:
         raise ValueError("Pool discovery was empty")
-    return {"end": end, "retrieved": iso(time.time()), "prices": prices, "pools": result,
+    return {"end": end, "days": HISTORY_DAYS, "retrieved": iso(time.time()), "prices": prices, "pools": result,
             "discovery": pool_url + "?page=1&sort=h24_volume_usd_desc"}
 
 
 def analyse(snapshot):
     end = snapshot["end"]
-    start = end - 48 * HOUR
+    days = snapshot.get("days", 2)
+    if not isinstance(days, int) or days < 2:
+        raise ValueError("At least two complete days are required")
+    start = end - days * DAY
     price_points = sorted((t / 1000, p) for t, p in snapshot["prices"] if math.isfinite(p) and p > 0)
     ticks = [t for t, _ in price_points]
     denominators = {}
@@ -75,29 +82,42 @@ def analyse(snapshot):
         t0, p0 = price_points[idx-1]
         t1, p1 = price_points[idx]
         denominators[hour] = p0 + (p1-p0) * (mid-t0) / (t1-t0)
-    rows, excluded = [], []
+    rows, excluded, daily_rows = [], [], []
     seen = set()
     for pool in snapshot["pools"]:
         if pool["address"] in seen:
             raise ValueError("Duplicate pool in discovery")
         seen.add(pool["address"])
-        volumes = {b[0]: b[5] for b in pool["bars"] if start <= b[0] < end}
-        reason = ""
-        if not pool.get("created") or datetime.fromisoformat(pool["created"].replace("Z","+00:00")).timestamp() > start:
-            reason = "Pool age does not cover both windows"
-        elif set(volumes) != set(denominators) or any(not math.isfinite(v) or v < 0 for v in volumes.values()):
-            reason = "Incomplete or invalid hourly volume"
-        if reason:
-            excluded.append({"name":pool["name"],"address":pool["address"],"reason":reason})
-            continue
+        bars = [b for b in pool["bars"] if start <= b[0] < end]
+        volumes = {b[0]: b[5] for b in bars}
+        counts = Counter(b[0] for b in bars)
+        born = datetime.fromisoformat(pool["created"].replace("Z","+00:00")).timestamp() if pool.get("created") else math.inf
         row = {k: pool[k] for k in ("name","address","dex")}
-        for unit in ("USD","SOL"):
-            values = [volumes[t] if unit == "USD" else volumes[t]/p for t,p in denominators.items()]
-            row[unit] = [sum(values[:24]),sum(values[24:])]
-        rows.append(row)
+        row.update(USD=[], SOL=[])
+        for day_start in range(start, end, DAY):
+            hours = range(day_start, day_start + DAY, HOUR)
+            valid = born <= day_start and all(counts[t] == 1 and math.isfinite(volumes[t]) and volumes[t] >= 0 for t in hours)
+            row["USD"].append(math.fsum(volumes[t] for t in hours) if valid else None)
+            row["SOL"].append(math.fsum(volumes[t]/denominators[t] for t in hours) if valid else None)
+        daily_rows.append(row)
+        if None in row["USD"]:
+            reason = "Pool age does not cover the full history" if born > start else "Incomplete or invalid hourly volume"
+            excluded.append({"name":pool["name"],"address":pool["address"],"reason":reason})
+        else:
+            rows.append(row)
     if not rows:
         raise ValueError("No pools qualify for the matched sample")
-    return {"start":iso(start),"split":iso(end-24*HOUR),"end":iso(end),"retrieved":snapshot["retrieved"],
+    checks = []
+    for day in range(1, days):
+        eligible = [p for p in daily_rows if None not in p["USD"][day-1:day+1]]
+        check = {"count": len(eligible)}
+        for unit in ("USD", "SOL"):
+            changes = [p[unit][day]-p[unit][day-1] for p in eligible]
+            net = math.fsum(changes)
+            check[unit] = {"net":net,"reversal":any(net * (net-x) < 0 for x in changes)}
+        checks.append(check)
+    return {"start":iso(start), "end":iso(end), "retrieved":snapshot["retrieved"], "checks":checks,
+            "dates":[iso(start+n*DAY) for n in range(1,days+1)],
             "rows":rows,"excluded":excluded,"scanned":len(seen)}
 
 

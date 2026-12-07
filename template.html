@@ -1,46 +1,121 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pool Ledger · Solana USDC volume</title>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pool Ledger | Solana USDC volume</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#faf8f2;color:#182e31;font:16px/1.5 system-ui,sans-serif}main{max-width:1090px;margin:auto;padding:36px 32px 60px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #b5c3bc;padding-bottom:14px}header strong{letter-spacing:.13em;font-size:15px}h1,h2{font-family:Georgia,serif;line-height:1.1;font-weight:500}h1{font-size:clamp(38px,5.2vw,73px);letter-spacing:-.045em;margin:30px 0 12px}h2{font-size:29px;margin:24px 0 8px}p{margin:8px 0 16px}.muted,small{color:#4d625e}button{border:1px solid #698079;background:transparent;color:#193f3a;border-radius:5px;padding:7px 13px;font-weight:650;cursor:pointer}button[aria-pressed=true]{background:#193f3a;color:white}.stats{display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid #bdc7bc;padding:15px 0;gap:14px;margin:20px 0}.stats strong{display:block;font:clamp(24px,3.5vw,41px) Georgia,serif}.stats span{font-size:13px;color:#465b55}.head{display:flex;justify-content:space-between;align-items:baseline;gap:16px}.row{display:grid;grid-template-columns:minmax(130px,1fr) 2fr minmax(86px,.6fr);gap:12px;align-items:center;border-top:1px solid #dce0d5;padding:7px 0;font-variant-numeric:tabular-nums}.row small{display:block;font-size:11px}.bar{height:18px;position:relative;background:linear-gradient(90deg,transparent 49.85%,#8b9993 49.85%,#8b9993 50.15%,transparent 50.15%)}.bar i{position:absolute;height:13px;top:2px;background:#157568}.row b{text-align:right}.row a,footer a,summary{color:#235b56}details{margin-top:20px;border-top:1px solid #acbdb4;padding:12px 0}summary{cursor:pointer;font-weight:650}footer{font-size:13px;border-top:1px solid #b5c3bc;padding-top:12px}#note{max-width:860px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid #d1d8ce;padding:6px;text-align:right}td:first-child,th:first-child{text-align:left}a{text-underline-offset:3px}@media(max-width:600px){main{padding:18px 15px}.stats{gap:6px}.head{display:block}.row{grid-template-columns:1.3fr 1fr .85fr;gap:5px}header{align-items:start}.stats strong{font-size:22px}}
-</style><main><header><strong>POOL LEDGER</strong><small>Solana / USDC</small></header>
-<h1>Where did volume move?</h1><p id="dates" class="muted"></p><div class="head"><p id="coverage"></p><div role="group" aria-label="Volume unit"><button data-unit="USD" aria-pressed="true">USD</button> <button data-unit="SOL" aria-pressed="false">SOL equivalent</button></div></div>
-<label for="omit">Exclude one pool to check its influence </label><select id="omit"><option value="">Include all matched pools</option></select>
-<div class="stats"><div><span>Previous 24 hours</span><strong id="prior"></strong></div><div><span>Latest 24 hours</span><strong id="latest"></strong></div><div><span>Change</span><strong id="change"></strong></div></div>
-<h2>Largest changes by pool</h2><p id="note"></p><div id="bars"></div>
-<details id="detail"><summary>All pools and turnover by window</summary><table><thead><tr><th>Pool / venue</th><th>Previous</th><th>Latest</th><th>Change</th></tr></thead><tbody id="all"></tbody></table></details>
-<details><summary>Coverage and calculation</summary><p>Both windows use the same addresses from the first page of GeckoTerminal’s Solana USDC pool listing at retrieval. New pools and pools without 48 complete hourly observations are excluded. Today’s pool selection can favor recently active venues. The totals describe this sample only. Pool turnover counts swaps, so a multi-hop trade can contribute more than once.</p><p>USD is reported swap volume. SOL equivalent divides each hour’s USD turnover by the CoinGecko SOL/USD price interpolated at that hour’s midpoint. It expresses turnover in a common unit and does not measure actual SOL traded.</p><div id="omitted"></div></details>
-<footer>Data provided by <a href="https://www.coingecko.com/en/api">CoinGecko</a> and <a href="https://www.geckoterminal.com/solana/pools">GeckoTerminal</a>. <span id="retrieved"></span></footer></main>
+:root{color-scheme:light;--paper:#faf8f1;--ink:#142e31;--muted:#4e615c;--line:#c9d2c7;--up:#11786c;--down:#ad553c;--accent:#965817}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 system-ui,sans-serif}main{max-width:1140px;margin:auto;padding:24px 34px 48px}header,footer,.between,.controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid var(--ink);padding-bottom:12px}header strong{letter-spacing:.15em}small,.muted{color:var(--muted)}h1,h2,.number{font:normal 32px/1.12 Georgia,serif;margin:0}h1{font-size:clamp(39px,5.3vw,70px);letter-spacing:-.045em;margin:22px 0 8px}h2{font-size:25px}p{margin:6px 0 12px}button,select{color:var(--ink);background:var(--paper);border:1px solid #84968e;border-radius:4px;padding:6px 10px;font:inherit;font-size:14px;cursor:pointer}button:hover,select:hover,summary:hover{background:#e7ede5}button:focus-visible,select:focus-visible{outline:3px solid #245fa0;outline-offset:2px}.unit button[aria-pressed=true]{background:var(--ink);color:white}.history{border-block:1px solid var(--line);padding:15px 0;margin:15px 0 13px}.history p{margin:4px 0 8px}.plot{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;height:82px;position:relative;background:linear-gradient(to bottom,transparent 49%,#85958f 49%,#85958f 51%,transparent 51%)}.day{min-width:0;border:0;border-radius:0;position:relative;background:transparent;padding:0}.day[aria-pressed=true]{background:#0d514b18;outline:1px solid #52766c}.day i{position:absolute;left:17%;width:66%;background:var(--up)}.day i.negative{background:var(--down)}.day b{position:absolute;bottom:1px;left:0;right:0;line-height:9px;color:var(--accent);font-size:11px}.axis{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:4px}.controls{justify-content:flex-start}.controls select{max-width:100%}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;padding:12px 0;margin:12px 0;border-block:1px solid var(--line)}.number{font-size:clamp(23px,3.2vw,40px);display:block}.stats small{font-size:13px}.finding{margin:8px 0 15px;font-size:16px;max-width:900px}a,summary{color:#185a52;text-underline-offset:3px}.row{display:grid;grid-template-columns:minmax(140px,1fr) 2fr minmax(86px,.6fr);align-items:center;gap:12px;border-top:1px solid #dce0d5;padding:6px 0}.row small{display:block;font-size:11px}.bar{position:relative;height:18px;background:linear-gradient(90deg,transparent 49.8%,#93a198 49.8%,#93a198 50.2%,transparent 50.2%)}.bar i{position:absolute;top:3px;height:12px}.row b{text-align:right;font-variant-numeric:tabular-nums}details{margin-top:15px;padding-top:8px;border-top:1px solid var(--line)}summary{cursor:pointer;padding:4px 0;font-weight:650}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px;text-align:right;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}footer{margin-top:20px;padding-top:12px;border-top:1px solid var(--line);font-size:13px}#case{font-size:13px}select:disabled{opacity:.65}
+@media(max-width:600px){main{padding:16px}.controls{gap:6px}.stats{gap:5px}.plot{gap:1px}.row{grid-template-columns:minmax(100px,1fr) 1fr minmax(65px,.7fr);gap:4px;font-size:14px}.between{gap:5px}.day b{font-size:9px}.number{font-size:22px}h1{margin-top:15px}.stats small{font-size:11px}}
+</style></head><body><main>
+<header><strong>POOL LEDGER</strong><small id="asof"></small></header>
+<h1>Who moved USDC volume?</h1>
+<p class="muted">For Solana market researchers comparing swap activity across pools. Select a day to see whether its headline holds when one pool is removed.</p>
+<section class="history"><div class="between"><h2>Daily changes</h2><div class="unit" aria-label="Volume unit"><button data-unit="USD">USD</button> <button data-unit="SOL">SOL equivalent</button></div></div>
+<p id="historySummary"></p><div id="timeline" class="plot" role="group" aria-label="Choose a daily change"></div><div class="axis"><span id="firstDate"></span><span>◆ One pool can reverse the sign</span><span id="lastDate"></span></div></section>
+<div class="between"><h2 id="chosen"></h2><button id="case" hidden>Explore a reversal</button></div><p id="range" class="muted"></p>
+<div class="controls"><label for="omit">Exclude a pool</label><select id="omit"></select><a id="share">Link to this view</a></div>
+<div class="stats"><div><small>Previous 24 hours</small><strong class="number" id="prior"></strong></div><div><small>Selected 24 hours</small><strong class="number" id="latest"></strong></div><div><small>Change</small><strong class="number" id="change"></strong></div></div>
+<p id="finding" class="finding" aria-live="polite"></p><button id="tryOmit" hidden></button>
+<h2 style="margin-top:16px">Largest pool changes</h2><p class="muted"><small>Decreases extend left. Increases extend right.</small></p><div id="bars"></div>
+<details id="cohort"><summary>Does the result hold if newer pools are included?</summary><p id="cohortText"></p></details>
+<details id="detail"><summary>All pools and source links</summary><div class="scroll"><table><thead><tr><th>Pool / venue</th><th>Previous</th><th>Selected</th><th>Change</th></tr></thead><tbody id="all"></tbody></table></div></details>
+<details><summary>Sample and calculation</summary><p id="coverage"></p><p>Discovery uses the first page of Solana USDC pools ranked by recent USD turnover at collection. Looking back at that fixed cohort favors venues active on the collection date. Multi-hop trades can contribute to multiple pools. These totals describe the sampled addresses.</p>
+<p>Each day ends at the displayed UTC time. SOL equivalent divides each hour’s reported USD turnover by the interpolated CoinGecko SOL/USD midpoint price before aggregation. A reversal requires the net change to cross strictly from positive to negative or vice versa after omitting one address. Zero does not count. The timeline always shows the complete matched cohort; the exclusion applies to the selected day below.</p><p id="omitted"></p></details>
+<footer><span>Data provided by <a href="https://www.coingecko.com/en/api">CoinGecko</a> and <a href="https://www.geckoterminal.com/solana/pools">GeckoTerminal</a>.</span><button id="csv">Export daily pool data (CSV)</button><a href="https://github.com/silang486/pool-ledger">Source &amp; reproduction</a></footer></main>
 <script>
-const report=/*REPORT*/null;
-const byId=id=>document.getElementById(id);
-const compact=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:2});
-const addrLink=r=>'https://www.geckoterminal.com/solana/pools/'+encodeURIComponent(r.address);
-function show(unit){
- const sum=(rs,i)=>rs.reduce((a,r)=>a+r[unit][i],0);
- const delta=r=>r[unit][1]-r[unit][0];
- const amount=n=>(n<0?'−':'')+(unit==='USD'?'$':'')+compact.format(Math.abs(n))+(unit==='SOL'?' SOL':'');
- const signed=n=>(n>0?'+':'')+amount(n);
- const rows=report.rows.filter(r=>r.address!==byId('omit').value).sort((a,b)=>Math.abs(delta(b))-Math.abs(delta(a)));
- const prev=sum(rows,0),now=sum(rows,1),limit=Math.max(1,Math.abs(delta(rows[0])));
- byId('prior').textContent=amount(prev);byId('latest').textContent=amount(now);
- byId('change').textContent=signed(now-prev);
- const r=rows[0], shareDen=rows.reduce((a,p)=>a+Math.abs(delta(p)),0);
- byId('note').textContent=shareDen?r.name+' on '+r.dex+' accounted for '+(100*Math.abs(delta(r))/shareDen).toFixed(1)+'% of the sum of absolute pool changes. Bars show the eight largest moves; decreases extend left.':'All matched pools had equal turnover in both windows.';
- if(rows.length>1){const rest=now-prev-delta(r);byId('note').textContent+=' The remaining '+(rows.length-1)+' pools changed by '+signed(rest)+' combined. '+rows.filter(p=>delta(p)<0).length+' of '+rows.length+' pools declined.';}
- byId('bars').replaceChildren();byId('all').replaceChildren();
- rows.forEach((r,i)=>{
-  const name=document.createElement('a');name.href=addrLink(r);name.textContent=r.name;
-  const label=document.createElement('div');label.append(name);const venue=document.createElement('small');venue.textContent=r.dex+' / '+r.address.slice(0,6);label.append(venue);
-  if(i<8){const group=document.createElement('div');group.className='row';const track=document.createElement('div');track.className='bar';const fill=document.createElement('i');const w=50*Math.abs(delta(r))/limit;fill.style.width=w+'%';fill.style.left=(delta(r)<0?50-w:50)+'%';if(delta(r)<0)fill.style.background='#a85b42';track.append(fill);const n=document.createElement('b');n.textContent=signed(delta(r));group.append(label,track,n);byId('bars').append(group)}
-  const tr=document.createElement('tr');for(const val of [r.name+' / '+r.dex+' / '+r.address.slice(0,6),amount(r[unit][0]),amount(r[unit][1]),signed(delta(r))]){const td=document.createElement('td');td.textContent=val;tr.append(td)}byId('all').append(tr)
+const report = /*REPORT*/null;
+const get = id => document.getElementById(id);
+const short = new Intl.NumberFormat('en-US', {notation:'compact', maximumFractionDigits:2});
+const sum = values => values.reduce((a,b)=>a+b,0);
+const dayKey = i => report.dates[i].slice(0,10);
+const params = new URLSearchParams(location.hash.slice(1));
+const match = report.dates.findIndex((_,i)=>dayKey(i)===params.get('day'));
+let selected = match>0 ? match : report.dates.length-1;
+let unit = params.get('unit')==='SOL' ? 'SOL' : 'USD';
+const amount = n => (n<0?'−':'')+(unit==='USD'?'$':'')+short.format(Math.abs(n))+(unit==='SOL'?' SOL':'');
+const signed = n => (n>0?'+':'')+amount(n);
+const diff = (pool,day) => pool[unit][day]-pool[unit][day-1];
+const label = p => p.name+' on '+p.dex+' ('+p.address.slice(0,6)+')';
+const source = p => 'https://www.geckoterminal.com/solana/pools/'+encodeURIComponent(p.address);
+function compare(rows,day){
+ const sorted=[...rows].sort((a,b)=>Math.abs(diff(b,day))-Math.abs(diff(a,day)));
+ const prior=sum(rows.map(r=>r[unit][day-1])), latest=sum(rows.map(r=>r[unit][day]));
+ const net=latest-prior;
+ return {sorted,prior,latest,net,flips:sorted.filter(r=>net*(net-diff(r,day))<0)};
+}
+function syncUrl(){
+ const q=new URLSearchParams({day:dayKey(selected),unit});
+ if(get('omit').value) q.set('omit',get('omit').value);
+ get('share').href='#'+q.toString();
+ history.replaceState(null,'','#'+q.toString());
+}
+function draw(){
+ const days=report.dates.slice(1).map((_,i)=>compare(report.rows,i+1));
+ const reversals=days.filter(d=>d.flips.length);
+ const replicated=days.filter((d,i)=>d.flips.length && report.checks[i][unit].reversal).length;
+ get('asof').textContent='Solana / snapshot through '+report.end;
+ get('historySummary').textContent='One pool can reverse the '+unit+' headline on '+reversals.length+' of '+days.length+' days. '+replicated+' of those reversals also appear when newer pools qualify for each day.';
+ const best=days.reduce((best,d,i)=>d.flips.length && (best===-1 || Math.abs(d.net)>Math.abs(days[best].net))?i:best,-1);
+ get('case').hidden=best===-1;
+ get('case').onclick=()=>{selected=best+1;get('omit').value='';draw();};
+ const maxNet=Math.max(1,...days.map(d=>Math.abs(d.net)));
+ get('timeline').replaceChildren();
+ days.forEach((d,i)=>{
+  const b=document.createElement('button');b.className='day';const desc=dayKey(i+1)+' · '+signed(d.net)+(d.flips.length?' · reversal possible':'');
+  b.setAttribute('aria-label',desc);b.title=desc;b.setAttribute('aria-pressed',String(selected===i+1));
+  const bar=document.createElement('i');bar.className=d.net<0?'negative':'';
+  const height=Math.abs(d.net)/maxNet*44;bar.style.height=height+'%';bar.style.top=(d.net<0?50:50-height)+'%';b.append(bar);
+  if(d.flips.length){const mark=document.createElement('b');mark.textContent='◆';b.append(mark);}
+  b.onclick=()=>{selected=i+1;draw();};get('timeline').append(b);
+ });
+ get('firstDate').textContent=dayKey(1);get('lastDate').textContent=dayKey(days.length);
+ const rows=report.rows.filter(r=>r.address!==get('omit').value);
+ const result=compare(rows,selected), lead=result.sorted[0];
+ const cross=report.checks[selected-1],fixed=days[selected-1];
+ get('cohortText').textContent='Before any manual exclusion: the '+report.rows.length+' full-history pools moved '+signed(fixed.net)+'. Requiring coverage only for this pair of days admits '+cross.count+' pools, for '+signed(cross[unit].net)+'. In that sample, '+(cross[unit].reversal?'a single removal reverses the sign.':'no single removal reverses the sign.')+' Both checks start with the same addresses discovered at collection.';
+ get('chosen').textContent='Day ending '+dayKey(selected);
+ get('range').textContent='Compared with the preceding 24 hours. Both periods close at '+report.dates[selected].slice(11)+'.';
+ get('prior').textContent=amount(result.prior);get('latest').textContent=amount(result.latest);get('change').textContent=signed(result.net);
+ const withTrend = result.net===0 ? 0 : rows.filter(r=>diff(r,selected)*result.net>0).length;
+ const direction = result.net>0?'rose':result.net<0?'fell':'was unchanged';
+ const breadth=result.net===0?'':withTrend+' of '+rows.length+' pools moved in the same direction. ';
+ const test=result.flips[0] || lead;
+ get('finding').textContent='Sample turnover '+direction+' by '+amount(Math.abs(result.net))+'. '+breadth+(rows.length>1?'Removing '+label(test)+' leaves '+signed(result.net-diff(test,selected))+' across the rest.':'');
+ const action=get('tryOmit'), excluded=get('omit').value;
+ action.hidden=!excluded && !result.flips.length;
+ action.textContent=excluded?'Restore all matched pools':'Exclude '+test.name+' / '+test.dex;
+ action.onclick=()=>{get('omit').value=excluded?'':test.address;draw();};
+ const bound=Math.max(1,Math.abs(diff(lead,selected)));get('bars').replaceChildren();get('all').replaceChildren();
+ result.sorted.forEach((p,i)=>{
+  const move=diff(p,selected);
+  const a=document.createElement('a');a.href=source(p);a.textContent=p.name;
+  if(i<8){
+   const row=document.createElement('div');row.className='row';
+   const l=document.createElement('div');l.append(a.cloneNode(true));const venue=document.createElement('small');venue.textContent=p.dex+' / '+p.address.slice(0,6);l.append(venue);
+   const track=document.createElement('div');track.className='bar';const fill=document.createElement('i');
+   const width=50*Math.abs(move)/bound;fill.style.width=width+'%';fill.style.left=(move<0?50-width:50)+'%';fill.style.background=move<0?'var(--down)':'var(--up)';track.append(fill);
+   const value=document.createElement('b');value.textContent=signed(move);row.append(l,track,value);get('bars').append(row);
+  }
+  const tr=document.createElement('tr');const name=document.createElement('td');name.append(a,' / '+p.dex+' / '+p.address.slice(0,6));tr.append(name);
+  for(const value of [amount(p[unit][selected-1]),amount(p[unit][selected]),signed(move)]){const td=document.createElement('td');td.textContent=value;tr.append(td);}
+  get('all').append(tr);
  });
  for(const b of document.querySelectorAll('[data-unit]'))b.setAttribute('aria-pressed',String(b.dataset.unit===unit));
+ syncUrl();
 }
-byId('dates').textContent='Compared 24h ending '+report.split+' with 24h ending '+report.end+'.';
-byId('coverage').textContent=report.rows.length+' of '+report.scanned+' sampled pools qualified for both windows.';
-byId('omitted').textContent=report.excluded.length?'Excluded: '+report.excluded.map(r=>r.name+' ('+r.address.slice(0,6)+'): '+r.reason).join('; '):'All sampled pools qualified.';
-byId('retrieved').textContent='Retrieved '+report.retrieved+'.';
-if(report.rows.length>1){for(const r of [...report.rows].sort((a,b)=>Math.abs(b.USD[1]-b.USD[0])-Math.abs(a.USD[1]-a.USD[0]))){const o=document.createElement('option');o.value=r.address;o.textContent=r.name+' / '+r.dex+' / '+r.address.slice(0,6);byId('omit').append(o)}}else{byId('omit').disabled=true}
-byId('omit').onchange=()=>show(document.querySelector('[data-unit][aria-pressed="true"]').dataset.unit);
-document.querySelectorAll('[data-unit]').forEach(b=>b.onclick=()=>show(b.dataset.unit));show('USD');
-</script></html>
+const omit=get('omit');omit.add(new Option('Include all matched pools',''));
+if(report.rows.length>1)for(const p of report.rows)omit.add(new Option(label(p),p.address));
+omit.disabled=report.rows.length<2;
+if([...omit.options].some(o=>o.value===params.get('omit')))omit.value=params.get('omit');
+omit.onchange=draw;
+document.querySelectorAll('[data-unit]').forEach(b=>b.onclick=()=>{unit=b.dataset.unit;draw();});
+get('csv').onclick=()=>{
+ const quote=v=>{let s=String(v);if(typeof v==='string' && /^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
+ const records=[['UTC window end','Pool address','Pool','DEX','USD volume','SOL equivalent']];
+ for(const p of report.rows)report.dates.forEach((date,i)=>records.push([date,p.address,p.name,p.dex,p.USD[i],p.SOL[i]]));
+ const url=URL.createObjectURL(new Blob([records.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download='pool-ledger-'+dayKey(report.dates.length-1)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+get('coverage').textContent=report.rows.length+' of '+report.scanned+' discovered addresses had a valid observation for every hour from '+report.start+' through '+report.end+'. Retrieved '+report.retrieved+'.';
+get('omitted').textContent=report.excluded.map(p=>label({...p,dex:'Solana'})+': '+p.reason).join('. ');
+draw();
+</script></body></html>
