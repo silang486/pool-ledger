@@ -2,7 +2,7 @@
 
 Volume can fall while most pools get busier. Pool Ledger lets a Solana market researcher check which addresses drove a daily move, whether one pool can reverse the headline, and whether the conclusion survives a change of unit.
 
-[Live report](https://silang486.github.io/pool-ledger/) · [November 26 case](https://silang486.github.io/pool-ledger/#day=2026-11-26&unit=USD) · [Video walkthrough](https://silang486.github.io/pool-ledger/demo.mp4)
+[Live report](https://silang486.github.io/pool-ledger/) · [November 26 case](https://silang486.github.io/pool-ledger/#day=2026-11-26&unit=USD) · [Video walkthrough on X](https://x.com/mingyu834367/status/2129954395194618247) · [Direct MP4](https://silang486.github.io/pool-ledger/demo.mp4)
 
 ## One month, four reversals
 
